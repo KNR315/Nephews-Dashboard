@@ -1,7 +1,6 @@
 Nephews Dynasty Command Center — Encrypted Web App
 
 App name for mobile home screen: NDash
-Password: nephews2026
 
 How to use:
 1. Upload this folder to a static web host such as Netlify, Vercel, GitHub Pages, or your own website.
