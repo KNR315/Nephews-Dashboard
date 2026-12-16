@@ -22,10 +22,37 @@ Updating the dashboard content:
 2. Run: node tools/encrypt-dashboard.mjs dashboard.html
    (Node 20 or newer. You are asked for the password twice, or set NDASH_PASSWORD.)
    This writes a new encrypted package into index.html with a fresh salt and IV and
-   600,000 PBKDF2 iterations. Changing the password is the same command with a new password.
-3. In sw.js, bump CACHE_VERSION (for example ndash-v1 to ndash-v2) so installed copies refresh.
-4. Commit index.html and sw.js, then delete or move dashboard.html.
-Run the checks with: npm test
+   600,000 PBKDF2 iterations.
+3. Run: node tools/encrypt-dashboard.mjs --check
+   and enter the password again. It confirms the password unlocks index.html and changes nothing.
+4. In sw.js, bump CACHE_VERSION (for example ndash-v1 to ndash-v2) so installed copies refresh.
+5. Commit index.html and sw.js, then delete dashboard.html.
+
+Checking a password before sharing it:
+Run: node tools/encrypt-dashboard.mjs --check
+It prints OK if the password unlocks the current index.html, or an error if not. index.html
+is never changed.
+
+Changing the password:
+Re-encrypting needs the plain dashboard. If you no longer have dashboard.html:
+1. Run: node tools/encrypt-dashboard.mjs --decrypt dashboard.html
+   and enter the CURRENT password. This writes the UNENCRYPTED dashboard to dashboard.html
+   (readable only by you, never overwriting an existing file) and leaves index.html alone.
+   Treat that file like the password itself: do not commit, upload, email or sync it.
+   Only dashboard.html and *.plain.html are git-ignored, so keep one of those names.
+2. Run: node tools/encrypt-dashboard.mjs dashboard.html
+   and enter the NEW password twice.
+3. Run: node tools/encrypt-dashboard.mjs --check
+   with the new password, and once more with the old one to see that it is rejected.
+4. Bump CACHE_VERSION in sw.js, commit index.html and sw.js, and publish.
+5. Delete dashboard.html.
+Anyone who saved the old index.html can still open that copy with the old password, and phones
+that used NDash keep the old copy until they next open it online.
+
+Checks:
+npm test runs the unit tests. npm run test:e2e runs the browser test (needs npm install and
+npx playwright install chromium once; set CHROME_PATH to use an installed Chrome instead). It
+encrypts a dummy dashboard with a dummy password in a temporary copy, so index.html is never touched.
 
 Security note:
 This uses client-side AES-GCM encryption with PBKDF2 key derivation. It protects the dashboard content from casual viewing, but it is not a replacement for server-side user accounts or business-grade access control.
