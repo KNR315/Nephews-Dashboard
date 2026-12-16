@@ -181,9 +181,11 @@
       navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker not registered', err));
     }
 
-    // Auto-lock: reload to the lock screen once the dashboard has been idle or in the
-    // background for AUTO_LOCK_MS. Listeners are added after document.close() because
-    // document.open() removes the ones that existed before.
+    // Auto-lock: reload to the lock screen once AUTO_LOCK_MS has passed without a tap, key
+    // press or scroll. Time in the background counts as idle: timers are paused there and
+    // in the back/forward cache, so the visibilitychange and pageshow checks catch it.
+    // Listeners are added after document.close() because document.open() removes the ones
+    // that existed before.
     const AUTO_LOCK_MS = 15 * 60 * 1000;
     function armAutoLock(){
       let lastActive = Date.now();
@@ -193,7 +195,7 @@
       const check = () => { if(Date.now() - lastActive >= AUTO_LOCK_MS) location.reload(); };
       setInterval(check, 30 * 1000);
       document.addEventListener('visibilitychange', () => {
-        if(document.visibilityState === 'visible') check(); else touch();
+        if(document.visibilityState === 'visible') check();
       });
       window.addEventListener('pageshow', check);
     }

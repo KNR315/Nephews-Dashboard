@@ -5,6 +5,7 @@
 //   node tools/encrypt-dashboard.mjs path/to/dashboard.html   encrypt into index.html
 //   node tools/encrypt-dashboard.mjs --check                  verify a password unlocks index.html
 //   node tools/encrypt-dashboard.mjs --decrypt dashboard.html write the plaintext out (keep it private)
+//   node tools/encrypt-dashboard.mjs --stamp                  update CACHE_VERSION in sw.js
 //
 // The password is read from the NDASH_PASSWORD environment variable, or
 // prompted for (input hidden) when that variable is not set. A fresh random
@@ -12,7 +13,7 @@
 // change index.html. Never commit the plaintext file: `dashboard.html` and
 // `*.plain.html` are listed in .gitignore.
 
-import { webcrypto as crypto } from 'node:crypto';
+import { createHash, webcrypto as crypto } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -25,6 +26,44 @@ const PACKAGE_LINE = /^([ \t]*)const encryptedPackage = (\{.*\});[ \t]*$/m;
 
 // Plaintext names that .gitignore already excludes.
 const IGNORED_PLAINTEXT = /^(dashboard\.html|.+\.plain\.html)$/;
+
+// sw.js's CACHE_VERSION is a hash of the files it precaches, so it changes
+// exactly when one of them does and installed copies pick up the new files.
+// Encrypting stamps it; `npm test` fails if it is stale.
+const CACHE_VERSION_LINE = /^const CACHE_VERSION = '[^']*';$/m;
+const PRECACHE_LIST = /^const PRECACHE = \[([\s\S]*?)\];$/m;
+
+export async function cacheVersion(root) {
+  const sw = await readFile(path.join(root, 'sw.js'), 'utf8');
+  const list = sw.match(PRECACHE_LIST);
+  if (!list) throw new Error('Could not find the PRECACHE list in sw.js.');
+  const page = sw.match(/^const PAGE = '([^']+)';$/m);
+  if (!page || !/\bPAGE\b/.test(list[1])) throw new Error('Could not find PAGE in the PRECACHE list in sw.js.');
+  const files = [page[1], ...[...list[1].matchAll(/'([^']+)'/g)].map(m => m[1])].filter(f => f !== './').sort();
+  const hash = createHash('sha256');
+  for (const file of files) {
+    let bytes = await readFile(path.join(root, file));
+    // Ignore CRLF vs LF checkouts so the hash is the same on every OS.
+    if (!file.endsWith('.png')) bytes = Buffer.from(bytes.toString('utf8').replace(/\r\n/g, '\n'));
+    hash.update(file).update('\0').update(bytes).update('\0');
+  }
+  return `ndash-${hash.digest('hex').slice(0, 12)}`;
+}
+
+export function readCacheVersion(swJs) {
+  const line = swJs.match(CACHE_VERSION_LINE);
+  if (!line) throw new Error("Could not find the `const CACHE_VERSION = '...';` line in sw.js.");
+  return line[0].slice("const CACHE_VERSION = '".length, -2);
+}
+
+export async function stampServiceWorker(root) {
+  const swPath = path.join(root, 'sw.js');
+  const sw = await readFile(swPath, 'utf8');
+  readCacheVersion(sw);
+  const version = await cacheVersion(root);
+  await writeFile(swPath, sw.replace(CACHE_VERSION_LINE, `const CACHE_VERSION = '${version}';`));
+  return version;
+}
 
 const toB64 = bytes => Buffer.from(bytes).toString('base64');
 const fromB64 = s => Uint8Array.from(Buffer.from(s, 'base64'));
@@ -83,7 +122,8 @@ function promptHidden(question) {
 const USAGE = `Usage:
   node tools/encrypt-dashboard.mjs path/to/dashboard.html    encrypt into index.html
   node tools/encrypt-dashboard.mjs --check                   check a password unlocks index.html
-  node tools/encrypt-dashboard.mjs --decrypt dashboard.html  write the plaintext dashboard out`;
+  node tools/encrypt-dashboard.mjs --decrypt dashboard.html  write the plaintext dashboard out
+  node tools/encrypt-dashboard.mjs --stamp                   update CACHE_VERSION in sw.js after changing icons or the manifest`;
 
 function usageError() {
   console.error(USAGE);
@@ -110,6 +150,12 @@ async function main() {
     const pkg = extractPackage(await readFile(indexPath, 'utf8'));
     await decryptPackage(pkg, await readPassword({ confirm: false }));
     console.log(`OK: that password unlocks index.html (${pkg.iterations.toLocaleString()} PBKDF2 iterations). Nothing was changed.`);
+    return;
+  }
+
+  if (args[0] === '--stamp') {
+    if (args.length !== 1) usageError();
+    console.log(`sw.js CACHE_VERSION is ${await stampServiceWorker(root)}.`);
     return;
   }
 
@@ -142,7 +188,8 @@ async function main() {
   const html = await readFile(source, 'utf8');
   const pkg = await encryptHtml(html, password);
   await writeFile(indexPath, injectPackage(await readFile(indexPath, 'utf8'), pkg));
-  console.log(`Encrypted ${source} into index.html (${ITERATIONS.toLocaleString()} PBKDF2 iterations). Bump CACHE_VERSION in sw.js before publishing.`);
+  const version = await stampServiceWorker(root);
+  console.log(`Encrypted ${source} into index.html (${ITERATIONS.toLocaleString()} PBKDF2 iterations) and set CACHE_VERSION in sw.js to ${version}. Commit both files.`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

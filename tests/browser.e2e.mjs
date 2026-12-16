@@ -62,10 +62,13 @@ const sha = async file => createHash('sha256').update(await readFile(file)).dige
 
 test('lock screen in a real browser', { timeout: 180_000 }, async t => {
   const realIndexHash = await sha(path.join(repo, 'index.html'));
+  const realSwHash = await sha(path.join(repo, 'sw.js'));
 
   const dir = await mkdtemp(path.join(tmpdir(), 'ndash-e2e-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  await cp(repo, dir, { recursive: true, filter: src => !/[\\/](\.git|node_modules)$/.test(src) });
+  // Skip any local plaintext dashboard: the copy gets its own dummy one.
+  await cp(repo, dir, { recursive: true,
+    filter: src => !/[\\/](\.git|node_modules|dashboard\.html|[^\\/]+\.plain\.html)$/.test(src) });
   await writeFile(path.join(dir, 'dashboard.html'), DASHBOARD);
   await promisify(execFile)(process.execPath, [path.join(dir, 'tools/encrypt-dashboard.mjs'), 'dashboard.html'],
     { cwd: dir, env: { ...process.env, NDASH_PASSWORD: PASSWORD } });
@@ -135,4 +138,5 @@ test('lock screen in a real browser', { timeout: 180_000 }, async t => {
 
   assert.deepEqual(pageErrors, [], 'no uncaught page errors');
   assert.equal(await sha(path.join(repo, 'index.html')), realIndexHash, 'real index.html untouched');
+  assert.equal(await sha(path.join(repo, 'sw.js')), realSwHash, 'real sw.js untouched');
 });

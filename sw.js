@@ -1,6 +1,7 @@
 // NDash service worker: lets the lock screen open offline.
-// Bump CACHE_VERSION whenever index.html (the encrypted dashboard) changes.
-const CACHE_VERSION = 'ndash-v1';
+// CACHE_VERSION is a hash of the PRECACHE files, written by tools/encrypt-dashboard.mjs
+// (encrypting, or --stamp). Do not edit it by hand; `npm test` fails if it is stale.
+const CACHE_VERSION = 'ndash-bf6ef0fdde4f';
 const PAGE = './index.html';
 const PRECACHE = [
   './',

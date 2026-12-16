@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { webcrypto as crypto } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { decryptPackage, encryptHtml, extractPackage, injectPackage } from '../tools/encrypt-dashboard.mjs';
+import { cacheVersion, decryptPackage, encryptHtml, extractPackage, injectPackage, readCacheVersion } from '../tools/encrypt-dashboard.mjs';
 
 // Mirrors unlock() in index.html.
 async function decrypt(pkg, password) {
@@ -75,7 +76,8 @@ async function sandbox(t) {
   t.after(() => rm(dir, { recursive: true, force: true }));
   await mkdir(path.join(dir, 'tools'));
   await copyFile(new URL('../tools/encrypt-dashboard.mjs', import.meta.url), path.join(dir, 'tools/encrypt-dashboard.mjs'));
-  await copyFile(new URL('../index.html', import.meta.url), path.join(dir, 'index.html'));
+  for (const f of ['index.html', 'sw.js', 'manifest.webmanifest']) await copyFile(new URL(`../${f}`, import.meta.url), path.join(dir, f));
+  await cp(new URL('../icons', import.meta.url), path.join(dir, 'icons'), { recursive: true });
   const cli = (args, password) => run(process.execPath, [path.join(dir, 'tools/encrypt-dashboard.mjs'), ...args],
     { cwd: dir, env: { ...process.env, NDASH_PASSWORD: password } })
     .then(r => ({ code: 0, ...r }), e => ({ code: e.code, stdout: e.stdout, stderr: e.stderr }));
@@ -83,8 +85,30 @@ async function sandbox(t) {
   const enc = await cli(['dashboard.html'], 'sandbox-password-1');
   assert.equal(enc.code, 0, enc.stderr);
   await rm(path.join(dir, 'dashboard.html'));
-  return { dir, cli, index: () => readFile(path.join(dir, 'index.html'), 'utf8') };
+  return { dir, cli, index: () => readFile(path.join(dir, 'index.html'), 'utf8'), sw: () => readFile(path.join(dir, 'sw.js'), 'utf8') };
 }
+
+// Installed copies only fetch new files when sw.js changes, so a stale
+// CACHE_VERSION would leave phones on the old dashboard.
+test('sw.js CACHE_VERSION matches the files it precaches', async () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const expected = await cacheVersion(root);
+  const actual = readCacheVersion(await readFile(new URL('../sw.js', import.meta.url), 'utf8'));
+  assert.equal(actual, expected,
+    `sw.js CACHE_VERSION is ${actual} but index.html, the manifest or an icon changed (expected ${expected}). ` +
+    'Run: node tools/encrypt-dashboard.mjs --stamp');
+});
+
+test('encrypting stamps a new CACHE_VERSION; --stamp repairs a stale one', async t => {
+  const { dir, cli, sw } = await sandbox(t);
+  const stamped = readCacheVersion(await sw());
+  assert.equal(stamped, await cacheVersion(dir));
+  assert.notEqual(stamped, readCacheVersion(await readFile(new URL('../sw.js', import.meta.url), 'utf8')));
+  await writeFile(path.join(dir, 'sw.js'), (await sw()).replace(stamped, 'ndash-stale'));
+  const ok = await cli(['--stamp'], '');
+  assert.equal(ok.code, 0, ok.stderr);
+  assert.equal(readCacheVersion(await sw()), stamped);
+});
 
 test('--check accepts the right password and changes nothing', async t => {
   const { cli, index } = await sandbox(t);

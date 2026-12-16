@@ -1,61 +1,121 @@
-Nephews Dynasty Command Center — Encrypted Web App
+NDash (Nephews Dynasty Command Center) - how to look after it
+=============================================================
 
-App name for mobile home screen: NDash
+What this folder is
+-------------------
+index.html is the whole app. The dashboard inside it is locked with a password, so the
+page can sit on a public website: anyone can download it, but only the password opens it.
+The other files help it work as a phone app and offline:
+  sw.js                 lets NDash open without an internet connection
+  manifest.webmanifest  the app name (NDash) and icon for "Add to Home Screen"
+  icons/                the Nephews icons
+  tools/                the helper that locks (encrypts) the dashboard
+Nothing else needs changing by hand.
 
-How to use:
-1. Upload this folder to a static web host such as Netlify, Vercel, GitHub Pages, or your own website.
-2. Open index.html in the browser.
-3. Enter the password. Use "Show" to check what you typed; a hint appears if Caps Lock is on.
-4. On mobile, use Share > Add to Home Screen. The app appears as NDash with the Nephews icon.
+What you need once
+------------------
+- Node.js version 20 or newer (free from nodejs.org). Check with:  node --version
+- A terminal (Terminal on a Mac, PowerShell on Windows) opened in this folder.
+- The commands below are typed exactly as shown, then Enter. When asked for a password
+  nothing appears on screen while you type; that is normal.
 
-Offline use:
-When served over HTTPS, a service worker (sw.js) caches the lock screen, manifest and icons.
-After one online visit, NDash opens and unlocks without a connection. Online visits always
-fetch the newest index.html first, so updates still arrive.
+Using the app
+-------------
+1. Open the website address where the folder is published.
+2. Type the password and press Unlock. "Show" reveals what you typed; a note appears if
+   Caps Lock is on.
+3. On a phone: Share (or the browser menu) > Add to Home Screen. It appears as NDash.
+4. After 15 minutes with no tap, key press or scroll (time with the app in the background
+   counts too), it locks itself and asks for the password again.
+5. After one visit with a connection, NDash opens and unlocks offline too.
 
-Auto-lock:
-After 15 minutes without a tap, key press or scroll, or 15 minutes in the background, the
-dashboard reloads to the lock screen. Change AUTO_LOCK_MS in index.html to adjust.
 
-Updating the dashboard content:
-1. Save the plain dashboard as dashboard.html in this folder. It is git-ignored; never commit it.
-2. Run: node tools/encrypt-dashboard.mjs dashboard.html
-   (Node 20 or newer. You are asked for the password twice, or set NDASH_PASSWORD.)
-   This writes a new encrypted package into index.html with a fresh salt and IV and
-   600,000 PBKDF2 iterations.
-3. Run: node tools/encrypt-dashboard.mjs --check
-   and enter the password again. It confirms the password unlocks index.html and changes nothing.
-4. In sw.js, bump CACHE_VERSION (for example ndash-v1 to ndash-v2) so installed copies refresh.
-5. Commit index.html and sw.js, then delete dashboard.html.
+1. Update the dashboard content
+-------------------------------
+1. Save the new, unlocked dashboard page in this folder with the exact name
+   dashboard.html
+2. Run:   node tools/encrypt-dashboard.mjs dashboard.html
+   Type the password, then type it again. This locks the new content into index.html and
+   updates sw.js so phones know there is a new version.
+3. Check it (see section 2).
+4. Publish (see section 4). Send both index.html and sw.js.
+5. Delete dashboard.html. It is the unlocked dashboard: never email, upload or share it.
+   (It is set up so git will not pick it up, but deleting it is safest.)
 
-Checking a password before sharing it:
-Run: node tools/encrypt-dashboard.mjs --check
-It prints OK if the password unlocks the current index.html, or an error if not. index.html
-is never changed.
+2. Check the password
+---------------------
+Run:   node tools/encrypt-dashboard.mjs --check
+Type the password. You see "OK: that password unlocks index.html" if it is right, or
+"That password does not unlock index.html" if not. This never changes anything, so use it
+whenever you are unsure, for example before telling someone the password.
 
-Changing the password:
-Re-encrypting needs the plain dashboard. If you no longer have dashboard.html:
-1. Run: node tools/encrypt-dashboard.mjs --decrypt dashboard.html
-   and enter the CURRENT password. This writes the UNENCRYPTED dashboard to dashboard.html
-   (readable only by you, never overwriting an existing file) and leaves index.html alone.
-   Treat that file like the password itself: do not commit, upload, email or sync it.
-   Only dashboard.html and *.plain.html are git-ignored, so keep one of those names.
-2. Run: node tools/encrypt-dashboard.mjs dashboard.html
-   and enter the NEW password twice.
-3. Run: node tools/encrypt-dashboard.mjs --check
-   with the new password, and once more with the old one to see that it is rejected.
-4. Bump CACHE_VERSION in sw.js, commit index.html and sw.js, and publish.
-5. Delete dashboard.html.
-Anyone who saved the old index.html can still open that copy with the old password, and phones
-that used NDash keep the old copy until they next open it online.
+3. Change the password
+----------------------
+If you still have the latest dashboard.html, skip step 1.
+1. Run:   node tools/encrypt-dashboard.mjs --decrypt dashboard.html
+   Type the CURRENT password. This recreates the unlocked dashboard as dashboard.html.
+   It will not overwrite an existing file. Treat that file like the password itself.
+2. Run:   node tools/encrypt-dashboard.mjs dashboard.html
+   Type the NEW password twice. Use a long passphrase: 4 or more unrelated words, or at
+   least 12 characters.
+3. Run:   node tools/encrypt-dashboard.mjs --check
+   once with the new password (should say OK) and once with the old one (should fail).
+4. Publish (section 4), then delete dashboard.html.
+Good to know: anyone who already saved a copy of the old page can still open that copy
+with the old password. Changing the password protects future copies only.
 
-Checks:
-npm test runs the unit tests. npm run test:e2e runs the browser test (needs npm install and
-npx playwright install chromium once; set CHROME_PATH to use an installed Chrome instead). It
-encrypts a dummy dashboard with a dummy password in a temporary copy, so index.html is never touched.
+4. Publish
+----------
+The folder is a plain website, so any static host works (GitHub Pages, Netlify, Vercel).
+It must be served over https for offline use to work.
+- With GitHub: commit the changed index.html and sw.js and push (or merge the pull request)
+  to the branch the site is published from. The site updates within a few minutes.
+- With Netlify, Vercel or another host: upload the whole folder (or let it rebuild from
+  GitHub). Do not upload dashboard.html or any file ending in .plain.html.
+Then open the site in a private/incognito window and unlock it to confirm.
 
-Security note:
-This uses client-side AES-GCM encryption with PBKDF2 key derivation. It protects the dashboard content from casual viewing, but it is not a replacement for server-side user accounts or business-grade access control.
-Anyone can download index.html and try passwords offline, so the password is the only real protection.
-Use a long passphrase (at least 12 characters, ideally 4 or more unrelated words). Everyone who has the
-password sees everything, and changing it does not revoke copies someone already saved.
+5. Troubleshooting: "the app shows the old version"
+---------------------------------------------------
+NDash always asks the website for the newest version when it has a connection, and keeps
+a copy for offline use. So an old version usually means one of these:
+1. The phone was offline or on a weak connection. Connect to Wi-Fi, then close NDash
+   completely (swipe it away) and open it again while online.
+2. The website has not updated yet. Open the address in a private/incognito window. If
+   that also shows the old version, the publish step did not finish: check the host
+   (on GitHub, the Actions tab or Settings > Pages), and make sure index.html AND sw.js
+   were both published.
+3. sw.js was not updated. If you changed icons or the manifest, or edited index.html by
+   hand instead of with the tool, run:   node tools/encrypt-dashboard.mjs --stamp
+   then publish sw.js again. (The automatic checks on GitHub fail with a message saying
+   exactly this if it was forgotten.)
+4. Still stuck on one device: remove the NDash icon from the home screen, clear the site's
+   data in the browser settings (Safari: Settings > Safari > Advanced > Website Data;
+   Chrome: Settings > Site settings > All sites), then open the address and add it to the
+   home screen again.
+
+Other problems
+--------------
+- "Incorrect password": check Caps Lock and use Show. Run --check (section 2) to test the
+  password on the computer.
+- "node: command not found": install Node.js (see "What you need once").
+- A tool message says a file "already exists": an unlocked dashboard.html is already here.
+  Use it, or delete it and try again.
+
+
+For developers
+--------------
+npm test             unit tests, including a check that sw.js's CACHE_VERSION matches
+                     index.html, the manifest and the icons (fix with --stamp)
+npm run test:e2e     browser test (run npm install and npx playwright install chromium
+                     once; set CHROME_PATH to use an installed Chrome instead). It works on
+                     a temporary copy with a dummy dashboard and password; the real
+                     index.html and sw.js are never touched.
+AUTO_LOCK_MS in index.html sets the auto-lock time.
+
+Security note
+-------------
+The dashboard is encrypted in the browser with AES-256-GCM, using a key made from the
+password with PBKDF2 (600,000 rounds). This keeps casual viewers out, but it is not the
+same as real user accounts: anyone can download index.html and try passwords offline, so a
+long password is the only real protection, everyone with the password sees everything,
+and changing the password does not take back copies people already saved.
