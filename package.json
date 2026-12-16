@@ -1,0 +1,16 @@
+{
+  "name": "nephews-dashboard",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "encrypt": "node tools/encrypt-dashboard.mjs",
+    "test:e2e": "node --test tests/browser.e2e.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright": "1.66.0"
+  }
+}

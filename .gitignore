@@ -1,0 +1,5 @@
+# Never commit the plaintext dashboard
+dashboard.html
+*.plain.html
+node_modules/
+.DS_Store
