@@ -13,6 +13,10 @@ When served over HTTPS, a service worker (sw.js) caches the lock screen, manifes
 After one online visit, NDash opens and unlocks without a connection. Online visits always
 fetch the newest index.html first, so updates still arrive.
 
+Auto-lock:
+After 15 minutes without a tap, key press or scroll, or 15 minutes in the background, the
+dashboard reloads to the lock screen. Change AUTO_LOCK_MS in index.html to adjust.
+
 Updating the dashboard content:
 1. Save the plain dashboard as dashboard.html in this folder. It is git-ignored; never commit it.
 2. Run: node tools/encrypt-dashboard.mjs dashboard.html

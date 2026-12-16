@@ -44,3 +44,13 @@ test('replaces the package in the real index.html and nothing else', async () =>
 test('refuses an empty password', async () => {
   await assert.rejects(encryptHtml(SAMPLE, ''), /empty/);
 });
+
+test('the lock-screen script and sw.js parse', async () => {
+  const { Script } = await import('node:vm');
+  const index = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  const scripts = [...index.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+  assert.equal(scripts.length, 1);
+  assert.doesNotThrow(() => new Script(scripts[0]));
+  const sw = await readFile(new URL('../sw.js', import.meta.url), 'utf8');
+  assert.doesNotThrow(() => new Script(sw));
+});
