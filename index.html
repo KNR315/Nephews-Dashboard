@@ -80,6 +80,12 @@
     .error{display:none;margin-top:12px;color:#fecaca;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.25);padding:10px;border-radius:14px;font-size:13px}
     .error.show{display:block}
     .status{margin-top:12px;color:#fde68a;font-size:13px;min-height:18px}
+    .field{position:relative}
+    .field input{padding-right:74px}
+    .reveal{position:absolute;top:50%;right:8px;transform:translateY(-50%);margin:0;width:auto;padding:8px 10px;border-radius:11px;background:rgba(255,255,255,.07);box-shadow:none;color:#d4d4d8;font-size:12px;font-weight:800;letter-spacing:.04em}
+    .reveal:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+    .caps{display:none;text-align:left;margin:8px 2px 0;color:var(--gold);font-size:12px;font-weight:700}
+    .caps.show{display:block}
   </style>
 </head>
 <body>
@@ -89,11 +95,16 @@
     <p class="sub">Nephews Dynasty Command Center<br>password-protected dashboard</p>
     <form id="unlockForm">
       <label for="password">Password</label>
-      <input id="password" type="password" autocomplete="current-password" placeholder="Enter password" autofocus />
+      <div class="field">
+        <input id="password" type="password" autocomplete="current-password" placeholder="Enter password" autofocus aria-describedby="caps error" />
+        <button id="reveal" class="reveal" type="button" aria-controls="password" aria-pressed="false">Show</button>
+      </div>
+      <div class="caps" id="caps">Caps Lock is on.</div>
       <button id="unlockBtn" type="submit">Unlock Command Center</button>
-      <div class="status" id="status"></div>
-      <div class="error" id="error">Incorrect password or corrupted app package. Try again.</div>
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+      <div class="error" id="error" role="alert">Incorrect password or corrupted app package. Try again.</div>
     </form>
+    <noscript><p class="error show">NDash needs JavaScript to decrypt the dashboard. Turn JavaScript on and reload.</p></noscript>
     <p class="hint">For mobile: open this page in Safari or Chrome, then choose “Add to Home Screen.” It will appear as <strong>NDash</strong> with the Nephews icon.</p>
   </main>
 
@@ -143,11 +154,35 @@
       return new TextDecoder().decode(plainBuffer);
     }
 
+    const reveal = document.getElementById('reveal');
+    const caps = document.getElementById('caps');
+
+    reveal.addEventListener('click', () => {
+      const show = passwordInput.type === 'password';
+      passwordInput.type = show ? 'text' : 'password';
+      reveal.textContent = show ? 'Hide' : 'Show';
+      reveal.setAttribute('aria-pressed', String(show));
+      passwordInput.focus();
+    });
+
+    function updateCaps(e){
+      if(e.getModifierState) caps.classList.toggle('show', e.getModifierState('CapsLock'));
+    }
+    passwordInput.addEventListener('keydown', updateCaps);
+    passwordInput.addEventListener('keyup', updateCaps);
+    passwordInput.addEventListener('blur', () => caps.classList.remove('show'));
+
+    // Offline support: cache the lock screen so NDash opens without a connection.
+    if('serviceWorker' in navigator && location.protocol === 'https:'){
+      navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker not registered', err));
+    }
+
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       error.classList.remove('show');
       statusEl.textContent = 'Decrypting dashboard...';
       button.disabled = true;
+      passwordInput.setAttribute('aria-invalid', 'false');
       try{
         const html = await unlock(passwordInput.value);
         statusEl.textContent = 'Opening command center...';
@@ -157,6 +192,7 @@
       }catch(err){
         console.error(err);
         error.classList.add('show');
+        passwordInput.setAttribute('aria-invalid', 'true');
         statusEl.textContent = '';
         button.disabled = false;
         passwordInput.select();
